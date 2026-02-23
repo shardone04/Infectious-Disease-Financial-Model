@@ -1,0 +1,110 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import yfinance as yf
+from statsmodels.tsa.statespace.sarimax import SARIMAX
+import matplotlib.dates as mdates
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression
+
+# 사용자로부터 시작 날짜와 끝 날짜를 입력받기
+start_date = input('시작 날짜를 입력하세요(ex. 20XX-XX-XX): ')
+end_date = input('끝 날짜를 입력하세요(ex. 20XX-XX-XX): ')
+
+# Yahoo Finance에서 델타항공 주식 가격 데이터 가져오기
+stock_data = yf.download('DAL', start=start_date, end=end_date)
+
+# 주식 종가 데이터를 시계열 데이터로 변환
+stock_price_data = stock_data['Close']
+
+# 시작 날짜 이후의 데이터만 선택
+stock_price_data = stock_price_data.loc[start_date:]
+
+# 데이터를 역순으로 바꾸기
+stock_price_data = stock_price_data[::-1]
+
+# 코로나 감염자 수 데이터를 시계열 데이터로 변환 (예시로 사용한 코드)
+covid_data = pd.read_excel('/Users/shardone/Desktop/SW/감염병 대응 모델 공모전/코로나_일일_확진자_수 .xlsx', index_col='date', parse_dates=True)
+covid_data = covid_data.loc[start_date:end_date]
+
+# 주식 데이터와 코로나 데이터를 하나의 데이터프레임으로 결합
+data = pd.concat([stock_price_data, covid_data], axis=1)
+data.columns = ['stock_price', 'covid_cases']
+
+# NaN 값을 제거
+data = data.dropna()
+
+# 두 변수 간의 상관계수 계산
+correlation = data['stock_price'].corr(data['covid_cases'])
+print('상관계수:', correlation)
+
+# 두 변수 간의 관계 시각화
+plt.scatter(data['stock_price'], data['covid_cases'])
+plt.xlabel('Stock Price')
+plt.ylabel('Covid Cases')
+plt.title('Stock Price vs. Covid Cases')
+plt.show()
+
+# 데이터를 학습 데이터와 테스트 데이터로 분할
+X_train, X_test, y_train, y_test = train_test_split(data['covid_cases'], data['stock_price'], test_size=0.2, random_state=42)
+
+
+
+# 선형 회귀 모델 생성
+model = LinearRegression()
+
+# 모델 학습
+model.fit(X_train.values.reshape(-1, 1), y_train)
+
+# 추후 2달간의 코로나 감염자 수 데이터를 예측 
+covid_forecast = covid_data.tail(60).copy()
+covid_forecast['covid_cases'] = model.predict(covid_forecast['covid_cases'].values.reshape(-1, 1))
+
+
+# 주식 가격 예측
+stock_forecast = model.predict(covid_forecast['covid_cases'].values.reshape(-1, 1))
+
+# 예측 결과 시각화
+plt.plot(data.index, data['stock_price'], label='Actual Stock Price')
+plt.plot(covid_forecast.index, stock_forecast, label='Forecast Stock Price')
+plt.xlabel('Date')
+plt.ylabel('Stock Price')
+plt.title('Stock Price Forecast')
+plt.legend()
+plt.show()
+
+import pandas as pd
+from statsmodels.tsa.statespace.sarimax import SARIMAX
+
+# 코로나 확진자 수 데이터를 엑셀 파일에서 불러오기
+covid_data = pd.read_excel('/Users/shardone/Desktop/SW/감염병 대응 모델 공모전/코로나_일일_확진자_수 .xlsx', index_col='date', parse_dates=True)
+
+# 거리두기 실행 날짜를 입력받기
+distancing_date = input('거리두기 실행 날짜를 입력하세요(ex. 20XX-XX-XX): ')
+distancing_date = pd.to_datetime(distancing_date)
+
+# 거리두기 실행 이후 예상 감소율을 입력받기 (0~1 사이의 값)
+reduction_rate = float(input('거리두기 실행 후 예상 감소율을 입력하세요(0~1 사이의 값): '))
+
+# 거리두기 실행 여부를 나타내는 exogenous 변수 생성
+exog = pd.Series(0, index=covid_data.index)
+exog.loc[distancing_date:] = 1
+
+# SARIMAX 모델 생성
+model = SARIMAX(covid_data['covid_cases'], exog=exog, order=(1, 1, 0), seasonal_order=(1, 1, 0, 7), trend='c')
+
+# 모델 학습
+result = model.fit(disp=False)
+
+# 추후 2달간(60일)의 확진자 수 예측
+forecast = result.forecast(steps=60, exog=pd.Series(1, index=pd.date_range(distancing_date, periods=60)))
+
+# 감소율 적용
+forecast = forecast * (1 - reduction_rate)
+
+# 예측 결과를 엑셀 파일로 저장
+forecast.to_excel('/Users/shardone/Desktop/covid_forecast.xlsx')
+
+
+# 예측 결과 출력
+print('예측 결과:')
+print(forecast)

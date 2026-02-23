@@ -1,0 +1,44 @@
+import requests
+import re
+import nltk
+from bs4 import BeautifulSoup
+from nltk.sentiment.vader import SentimentIntensityAnalyzer
+
+# 검색어 설정
+keywords = ['전염병', '감염병', '경제']
+
+# 검색 기간 설정
+start_date = '20200101'
+end_date = '20231031'
+
+# 네이버 뉴스 검색
+url = 'https://search.naver.com/search.naver?where=news&sm=tab_jum&query={}'.format('+'.join(keywords))
+response = requests.get(url)
+soup = BeautifulSoup(response.text, 'html.parser')
+
+# 기사 제목과 내용 추출
+titles = [title.get_text() for title in soup.find_all('a', {'class': 'news_tit'})]
+contents = [content.get_text() for content in soup.find_all('a', {'class': 'api_txt_lines'})]
+
+# 기사 제목과 내용 합치기
+articles = titles + contents
+
+# 데이터 전처리
+filtered_articles = [article for article in articles if re.search(r'전염병|감염병|경제', article)]
+
+# 자연어 처리 라이브러리 초기화
+nltk.download('vader_lexicon')
+nltk.download('punkt')
+nltk.download('averaged_perceptron_tagger')
+
+# 연관어 추출
+words = nltk.word_tokenize(filtered_articles)
+tags = nltk.pos_tag(words)
+nouns = [word for word, tag in tags if tag in ['NN', 'JJ']]
+
+# 감성어 추출
+sia = SentimentIntensityAnalyzer()
+sentiments = [sia.polarity_scores(word) for word in nouns]
+
+# 감성어 평균 계산
+average_sentiment = sum(sentiments) / len(sentiments)

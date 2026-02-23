@@ -1,0 +1,24 @@
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import matplotlib.pyplot as plt
+
+# 데이터 로드
+data = pd.read_csv('data.csv')
+gdp = data['gdp']
+other_variables = data[['var1', 'var2', 'var3']]
+
+# BVAR 모델 구현
+model = sm.tsa.BVAR(np.column_stack((gdp, other_variables)))
+results = model.fit(prior='svar', p=2) # p는 lags의 수입니다.
+
+# 예측
+forecast = results.forecast(steps=10) # 예측할 기간을 지정합니다.
+
+# 예측 결과 시각화
+plt.plot(gdp, label='Actual')
+plt.plot(np.arange(len(gdp), len(gdp) + len(forecast)), forecast[:, 0], label='Forecast')
+plt.xlabel('Time')
+plt.ylabel('GDP')
+plt.legend()
+plt.show()
